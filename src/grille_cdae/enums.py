@@ -120,6 +120,7 @@ class SocketName(StrEnum):
     SubsurfaceIOR = "Subsurface IOR"
     SubsurfaceAnisotropy = "Subsurface Anisotropy"
     Paint = "Paint"
+    Fac = "Fac"
 
 
 

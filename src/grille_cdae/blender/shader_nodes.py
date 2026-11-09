@@ -63,6 +63,7 @@ DISPLAY_INFO = NodeSignature(
     (SocketName.AmbientOcclusionStrength, SocketType.Float),
     (SocketName.Enabled, SocketType.Bool),
 )
+DEFAULT_AO_STRENGTH = 0.5
 
 BNGS_INPUT = NodeSignature(
     (SocketName.ReflectionMode, SocketType.Integer),
@@ -1281,11 +1282,60 @@ BeamPaint.annotate(
 
 
 
+class ObjectPaintAttribute(StrEnum):
+    """Object attributes the paint is read from, custom or registered properties ("grille_beamng_cdae_paint1_color").
+    A missing attribute reads as 0, so a layer needs its enabled attribute set to show."""
+    ENABLED = "enabled"
+    COLOR = "color"  # rgba, the alpha is the paint's alpha
+    METALLIC = "metallic"
+    ROUGHNESS = "roughness"
+    CLEAR_COAT = "clearcoat"
+    CLEAR_COAT_ROUGHNESS = "clearcoat_roughness"
+
+
+    def attribute_name(self, layer: int):
+        """Layers count from 1."""
+        return f"{PropertyInfo.PREFIX}paint{layer}_{self}"
+
+
+
+class BeamObjectPaint(BaseShaderNode):
+
+    bl_idname = f"{SHADER_NODE_PREFIX}ObjectPaint"
+    bl_label = "BNG Object Paint"
+    ng_color_tag = GroupColorTag.INPUT
+
+
+    def create_node_group(self, ngb):
+        """The paint of the rendered object, BeamNG sets paint per vehicle and not per material."""
+
+        def attribute(layer: int, attr: ObjectPaintAttribute):
+            return ngb.nc.node(bpy.types.ShaderNodeAttribute, attribute_type='OBJECT', attribute_name=attr.attribute_name(layer))
+
+        def new_layer(layer: int):
+            color = attribute(layer, ObjectPaintAttribute.COLOR)
+            def fac(attr: ObjectPaintAttribute): return attribute(layer, attr)[SocketName.Fac]
+            return ngb.nc.combine_bundle(PAINT_LAYER,
+                color[SocketName.Color],
+                color[SocketName.Alpha],
+                fac(ObjectPaintAttribute.METALLIC),
+                fac(ObjectPaintAttribute.ROUGHNESS),
+                fac(ObjectPaintAttribute.CLEAR_COAT),
+                fac(ObjectPaintAttribute.CLEAR_COAT_ROUGHNESS),
+                fac(ObjectPaintAttribute.ENABLED).is_true(),
+            )
+
+        output = ngb.output(_BUNDLE_DISPLAY, SocketName.Paint)
+        ngb.nc.combine_bundle(PAINT3, *(new_layer(layer) for layer in range(1, BeamPaint.layer_count + 1))) >> output
+
+
+
 class BeamDisplayInject(BaseShaderNode):
 
     bl_idname = f"{SHADER_NODE_PREFIX}DisplayInject"
     bl_label = "BNGS Display Inject"
     ng_color_tag = GroupColorTag.SHADER
+    ng_version_minor = 1
 
 
     class Sockets(StrEnum):
@@ -1295,20 +1345,29 @@ class BeamDisplayInject(BaseShaderNode):
 
 
     def create_node_group(self, ngb):
+        """Overrides the display info the material passes in, unlinked paint layers and vertex color keep the incoming ones."""
 
         LS = BeamDisplayInject.Sockets
 
         input = ngb.input(SocketType.Closure, SocketName.BNGShader)
         output = ngb.output(SocketType.Closure, SocketName.BNGShader)
 
-        paint = ngb.input(_BUNDLE_DISPLAY, LS.PAINT)
+        paint = ngb.nc.seperate_bundle(PAINT3, ngb.input(_BUNDLE_DISPLAY, LS.PAINT))
         vtx_color = ngb.input(_BUNDLE_DISPLAY, LS.VERTEX)
-        ao_strength = ngb.input(_FLOAT_DISPLAY, SocketName.AmbientOcclusionStrength, 0.5)
-
-        display_info = ngb.nc.combine_bundle(DISPLAY_INFO, paint, vtx_color, ao_strength)
+        ao_strength = ngb.input(_FLOAT_DISPLAY, SocketName.AmbientOcclusionStrength, DEFAULT_AO_STRENGTH)
 
         closure = ngb.nc.closure(BNGS_IO)
         eval = ngb.nc.eval_closure(BNGS_IO, input)
+        incoming = ngb.nc.seperate_bundle(DISPLAY_INFO, closure[SocketName.DisplayInfo])
+        incoming_paint = ngb.nc.seperate_bundle(PAINT3, incoming[SocketName.Paint])
+
+        def merge(signature: NodeSignature, base: LinkBuilderBase, override: LinkBuilderBase):
+            enabled = ngb.nc.seperate_bundle(signature, override)[SocketName.Enabled]
+            return ngb.nc.mix_bundle(signature, enabled, base, override)
+
+        merged_paint = ngb.nc.combine_bundle(PAINT3, *(merge(PAINT_LAYER, incoming_paint[i], paint[i]) for i in range(len(PAINT3))))
+        merged_vtx_color = merge(RGBA, incoming[SocketName.VertexColor], vtx_color)
+        display_info = ngb.nc.combine_bundle(DISPLAY_INFO, merged_paint, merged_vtx_color, ao_strength, True)
 
         BNGS_INPUT.forward(closure, eval, exclude=(SocketName.DisplayInfo,))
         display_info >> eval[SocketName.DisplayInfo]
@@ -1778,6 +1837,7 @@ class BeamMaterial(BaseShaderNode):
     bl_nclass = "SHADER"
     bl_width_default = 200
     ng_color_tag = GroupColorTag.SHADER
+    ng_version_minor = 1
 
 
     reflection_mode: ReflectionMode
@@ -1842,6 +1902,12 @@ class BeamMaterial(BaseShaderNode):
         subsurface >> eval[SocketName.SubsurfaceScattering]
         r_mode >> eval[SocketName.ReflectionMode]
         blend_mode >> eval[SocketName.AlphaBlendMode]
+
+        # the base display info, a BNGS Display Inject in the chain overrides it
+        display_info = ngb.nc.combine_bundle(DISPLAY_INFO, output=eval[SocketName.DisplayInfo])
+        ngb.nc.node(BeamObjectPaint)[SocketName.Paint] >> display_info[SocketName.Paint]
+        DEFAULT_AO_STRENGTH >> display_info[SocketName.AmbientOcclusionStrength]
+        True >> display_info[SocketName.Enabled]
 
         shader = eval[SocketName.Shader]
         alpha = eval[SocketName.Alpha]
@@ -1914,6 +1980,7 @@ class ShaderNodeTree(Menu):
         BeamBSDFCollision,
         BeamDisplayInject,
         BeamPaint,
+        BeamObjectPaint,
     ]
 
 
@@ -2059,6 +2126,7 @@ class ShaderNodeRegistry:
         BeamBSDFRetroReflect,
         BeamUVData,
         BeamDisplayInject,
+        BeamObjectPaint,
     ]
 
 

@@ -4,7 +4,7 @@ import bpy
 
 from grille_cdae.common import *
 from grille_cdae.enums import *
-from grille_cdae.blender.shader_nodes import ShaderNodeRegistry, BaseShaderNode, BeamRGBAMath, BeamImageTex, BeamBSDF15, BeamBSDFCollision, BeamUVAnimation, BeamUVData, ImageType, BeamBDSF10Basic, BeamImageTexConverter, BeamPaint, PaintTarget
+from grille_cdae.blender.shader_nodes import ShaderNodeRegistry, BaseShaderNode, BeamRGBAMath, BeamImageTex, BeamBSDF15, BeamBSDFCollision, BeamUVAnimation, BeamUVData, ImageType, BeamBDSF10Basic, BeamImageTexConverter, BeamPaint, PaintTarget, BeamObjectPaint, ObjectPaintAttribute
 from grille_cdae.blender.shader_nodes import NODE_GROUP_VERSION_MAYOR_KEY, NODE_GROUP_VERSION_MINOR_KEY, update_node_groups, apply_deferred_updates
 
 import grille_cdae.addon as addon
@@ -243,6 +243,15 @@ class ShaderNodesTest(unittest.TestCase):
         self.assertEqual(hidden(PaintTarget.V10), {SocketName.Metallic, SocketName.ClearCoatRoughness})
         self.assertEqual(hidden(PaintTarget.V15), {SocketName.Alpha})
         self.assertEqual(hidden(PaintTarget.NONE), set())
+
+
+    def test_object_paint_attributes(self):
+        # the attribute names are what users and future object properties set, keep them stable
+        group = not_none(self.new(BeamObjectPaint).node_tree)
+        names = {node.attribute_name for node in group.nodes if isinstance(node, bpy.types.ShaderNodeAttribute) and node.attribute_type == 'OBJECT'}
+        expected = {attr.attribute_name(layer) for layer in (1, 2, 3) for attr in ObjectPaintAttribute}
+        self.assertEqual(names, expected)
+        self.assertIn("grille_beamng_cdae_paint1_color", names)
 
 
     def test_rgba_math_operations(self):
