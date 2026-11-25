@@ -184,10 +184,21 @@ class NodeSignature(tuple[_NodeSignatureSocket, ...]):
         return super().__new__(cls, sockets)
 
 
+    @staticmethod
+    def _new_item[T:str](collection: _PSocketCollection[T], socket_type: str, name: str):
+        item = collection.new(cast(T, socket_type), name)
+        if item.name != name: raise Exception(f"Invalid Socket Name '{name}' converted to '{item.name}'")
+
+
     def apply_to_collection[T:str](self, collection: _PSocketCollection[T]):
-        for socket in self:
-            item = collection.new(cast(T, socket.get_socket_type()), socket.name)
-            if item.name != socket.name: raise Exception(f"Invalid Socket Name '{socket.name}' converted to '{item.name}'")
+        """Closure items, a bundle also needs its type id (apply_to_bundle)."""
+        for socket in self: self._new_item(collection, socket.get_socket_type(), socket.name)
+
+
+    def apply_to_bundle[T:str](self, collection: _PSocketCollection[T]):
+        """Every bundle carries a type id after its sockets, so positional sockets keep their index."""
+        self.apply_to_collection(collection)
+        self._new_item(collection, SocketType.Integer.data_type, SocketName.TypeId)
 
 
     def forward(self, src: LinkBuilderBase, dst: LinkBuilderBase, exclude: Sequence[str] | None = None):
@@ -195,6 +206,42 @@ class NodeSignature(tuple[_NodeSignatureSocket, ...]):
             name = socket.name
             if exclude is not None and name in exclude: continue
             src[name] >> dst[name]
+
+
+
+    class Bundle(LinkBuilder[types.NodeSeparateBundle]):
+        """A separated bundle. Its type id is a tag, read it through the helpers, never as a value."""
+        __slots__ = "_enabled",
+
+        def __init__(self, ntb: NodeTreeBuilder, node: types.NodeSeparateBundle, key: SocketAccessor = 0):
+            super().__init__(ntb, node, key)
+            self._enabled: LinkBuilderBase | None = None
+
+
+        @property
+        def type_id(self):
+            return LinkBuilder(self.ntb, self.node, SocketName.TypeId)
+
+
+        @property
+        def enabled(self):
+            """1 when the bundle holds data (any type but NULL), else 0, safe as a mix factor."""
+            if self._enabled is None: self._enabled = self.ntb.nc.math(Operation.GREATER_THAN, self.type_id, 0.5)
+            return self._enabled
+
+
+        def accepts(self, type_id: int):
+            """1 for type_id and for ANY, else 0."""
+            nc = self.ntb.nc
+            return nc.compare(self.type_id, BundleType.ANY, 0.25) | nc.compare(self.type_id, type_id, 0.25)
+
+
+
+class BundleType(IntEnum):
+    """Reserved bundle type ids, a signature's own types start at FIRST."""
+    NULL = 0  # no data, what a missing bundle reads as
+    ANY = 1
+    FIRST = 2
 
 
 
@@ -351,17 +398,18 @@ class NodeTreeBuilder:
             return lb
 
 
-        def combine_bundle(self, signature: 'NodeSignature', *input_sockets: 'LinkSource', output: LinkBuilderOptional = None):
+        def combine_bundle(self, signature: 'NodeSignature', *input_sockets: 'LinkSource', output: LinkBuilderOptional = None, type_id: LinkSource = BundleType.ANY):
             lb = self.node(bpy.types.NodeCombineBundle, define_signature = True)
-            signature.apply_to_collection(lb.node.bundle_items)
+            signature.apply_to_bundle(lb.node.bundle_items)
             for index, socket in enumerate(input_sockets): socket >> lb[index]
+            lb[SocketName.TypeId].link_from(int(type_id) if isinstance(type_id, int) else type_id)
             if output is not None: lb[0] >> output
             return lb
-        
+
 
         def seperate_bundle(self, signature: 'NodeSignature', input: LinkBuilderOptional = None, *output_sockets: LinkBuilderBase):
-            lb = self.node(bpy.types.NodeSeparateBundle, define_signature = True)
-            signature.apply_to_collection(lb.node.bundle_items)
+            lb = NodeSignature.Bundle(self._ntb, self._ntb.create_node(bpy.types.NodeSeparateBundle, define_signature = True))
+            signature.apply_to_bundle(lb.node.bundle_items)
             for index, socket in enumerate(output_sockets): lb[index] >> socket
             if input is not None: input >> lb[0]
             return lb
@@ -370,7 +418,8 @@ class NodeTreeBuilder:
         def mix_bundle(self, signature: NodeSignature, factor: LinkSource, a: LinkBuilderBase, b: LinkBuilderBase):
             a = self.seperate_bundle(signature, a)
             b = self.seperate_bundle(signature, b)
-            result = self.combine_bundle(signature)
+            # a type id can't be blended, the result takes the type of the side that dominates
+            result = self.combine_bundle(signature, type_id=self.mix(self.math(Operation.GREATER_THAN, factor, 0.5), a.type_id, b.type_id))
             for socket in signature:
                 name = socket.name
                 type = socket.type

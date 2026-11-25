@@ -21,7 +21,6 @@ SHADER_NODE_PREFIX = "ShaderNodeCustom.grille_beamng_cdae_"
 RGBA = NodeSignature(
     (SocketName.Color, SocketType.Color),
     (SocketName.Alpha, SocketType.Float),
-    (SocketName.Enabled, SocketType.Bool),
 )
 
 PAINT_LAYER = NodeSignature(
@@ -31,7 +30,6 @@ PAINT_LAYER = NodeSignature(
     (SocketName.Roughness, SocketType.Float),
     (SocketName.ClearCoat, SocketType.Float),
     (SocketName.ClearCoatRoughness, SocketType.Float),
-    (SocketName.Enabled, SocketType.Bool),
 )
 DETAIL_LAYER = NodeSignature(
     (SocketName.Color, SocketType.Color),
@@ -40,7 +38,6 @@ DETAIL_LAYER = NodeSignature(
     (SocketName.Metallic, SocketType.Float),
     (SocketName.Roughness, SocketType.Float),
     (SocketName.AmbientOcclusion, SocketType.Float),
-    (SocketName.Enabled, SocketType.Bool),
 )
 
 PAINT3 = NodeSignature(
@@ -55,13 +52,11 @@ PALETTE = NodeSignature(
     (SocketName.Roughness, SocketType.Bool),
     (SocketName.ClearCoat, SocketType.Bool),
     (SocketName.ClearCoatRoughness, SocketType.Bool),
-    (SocketName.Enabled, SocketType.Bool),
 )
 DISPLAY_INFO = NodeSignature(
     (SocketName.Paint, PAINT3),
     (SocketName.VertexColor, RGBA),
     (SocketName.AmbientOcclusionStrength, SocketType.Float),
-    (SocketName.Enabled, SocketType.Bool),
 )
 DEFAULT_AO_STRENGTH = 0.5
 
@@ -79,7 +74,6 @@ BNGS_OUTPUT = NodeSignature(
 UVMATRIX = NodeSignature(
     ("U", SocketType.Vector),
     ("V", SocketType.Vector),
-    (SocketName.Enabled, SocketType.Bool),
 )
 BNGS_IO = NodeSignature.IO(BNGS_INPUT, BNGS_OUTPUT)
 
@@ -141,7 +135,7 @@ class _Extended_NGB(NodeGroupBuilder):
             return self.RGBA_seperate(self.RGBA_default(value, default_value))
 
     def RGBA_combine(self, color: LinkSource, alpha: LinkSource):
-        return self.nc.combine_bundle(RGBA, color, alpha, True)
+        return self.nc.combine_bundle(RGBA, color, alpha)
 
     def RGBA_output(self, name: str, color: LinkSource, alpha: LinkSource):
         self.RGBA_combine(color, alpha) >> self.output(SocketType.Bundle, name)
@@ -717,7 +711,7 @@ class BeamUVData(BaseShaderNode):
         uv1 = in_uv1
 
         anim_split = ngb.nc.seperate_bundle(UVMATRIX, anim_bundle)
-        anim_enabled = anim_split[SocketName.Enabled]
+        anim_enabled = anim_split.enabled
         anim_matrix = (
             seperate_xyz(anim_split["U"]), 
             seperate_xyz(anim_split["V"])
@@ -877,7 +871,7 @@ class BeamUVAnimation(BaseShaderNode):
         u, v, t = seperate_xyz(col_u), seperate_xyz(col_v), seperate_xyz(trans)
         a, d, b, e, c, f = u[0], u[1], v[0], v[1], t[0], t[1]
         enabled = (motion > 0) | wave | scale | sequence
-        ngb.nc.combine_bundle(UVMATRIX, combine_xyz(a, -b, b + c), combine_xyz(-d, e, 1 - e - f), enabled) >> output
+        ngb.nc.combine_bundle(UVMATRIX, combine_xyz(a, -b, b + c), combine_xyz(-d, e, 1 - e - f), type_id=enabled) >> output
 
 
 
@@ -1053,7 +1047,7 @@ class BeamRGBADefault(BaseBeamRGBA):
 
         value = ngb.input(SocketType.Bundle, "Value")
         default = ngb.RGBA_combine(ngb.input(_COLOR, "RGB"), ngb.input(_FLOAT, "A"))
-        factor = ngb.RGBA_seperate(value)[SocketName.Enabled]
+        factor = ngb.RGBA_seperate(value).enabled
         ngb.nc.node(BeamRGBAMix, factor, default, value) >> ngb.output(SocketType.Bundle, "RGBA")
 
 
@@ -1164,13 +1158,13 @@ class BeamPaletteEval(BaseShaderNode):
         layers = sep_layer(0), sep_layer(1), sep_layer(2)
         factor = ngb.nc.node(bpy.types.ShaderNodeSeparateXYZ, palette[SocketName.Vector])
 
-        enabled = palette[SocketName.Enabled]
+        enabled = palette.enabled
         enabled >> ngb.output(SocketType.Bool, SocketName.Enabled)
 
         def socket(name: str, flag: str, socket_type = SocketType.Float, default: SocketValue = 1):
             def mix(index: int):
                 layer = layers[index]
-                return factor[index] * ngb.nc.mix(layer[SocketName.Enabled], default, layer[name])
+                return factor[index] * ngb.nc.mix(layer.enabled, default, layer[name])
             mix_value = mix(0) + mix(1) + mix(2)
             ngb.nc.mix(enabled & palette[flag], default, mix_value) >> ngb.output(socket_type, name)
 
@@ -1213,7 +1207,7 @@ class BeamPalette(BaseShaderNode):
         ccr_enabled = ngb.input(_BOOL_VALUE, LS.CLEAR_COAT_ROUGHNESS, True)
 
         factor = ngb.nc.math(Operation.NORMALIZE, pmap)
-        result = ngb.nc.combine_bundle(PALETTE, factor, color_enabled, metallic_enabled, roughness_enabled, cc_enabled, ccr_enabled, True)
+        result = ngb.nc.combine_bundle(PALETTE, factor, color_enabled, metallic_enabled, roughness_enabled, cc_enabled, ccr_enabled)
         result >> ngb.output(_BUNDLE_NODE, LS.PALETTE)
 
 
@@ -1273,7 +1267,7 @@ class BeamPaint(BaseShaderNode):
         def new_layer(layer: int):
             ngb.panel(f"Layer {layer}")
             inputs = (ngb.input(info, self.input_name(layer, field)) for field, info in _PAINT_LAYER_FIELDS)
-            return ngb.nc.combine_bundle(PAINT_LAYER, *inputs, True)
+            return ngb.nc.combine_bundle(PAINT_LAYER, *inputs)
         ngb.nc.combine_bundle(PAINT3, *(new_layer(layer) for layer in range(1, self.layer_count + 1))) >> output
 
 BeamPaint.annotate(
@@ -1284,8 +1278,8 @@ BeamPaint.annotate(
 
 class ObjectPaintAttribute(StrEnum):
     """Object attributes the paint is read from, custom or registered properties ("grille_beamng_cdae_paint1_color").
-    A missing attribute reads as 0, so a layer needs its enabled attribute set to show."""
-    ENABLED = "enabled"
+    A missing attribute reads as 0 (BundleType.NULL), so a layer needs its type attribute set to show."""
+    TYPE = "type"  # the layer's bundle type id
     COLOR = "color"  # rgba, the alpha is the paint's alpha
     METALLIC = "metallic"
     ROUGHNESS = "roughness"
@@ -1322,7 +1316,7 @@ class BeamObjectPaint(BaseShaderNode):
                 fac(ObjectPaintAttribute.ROUGHNESS),
                 fac(ObjectPaintAttribute.CLEAR_COAT),
                 fac(ObjectPaintAttribute.CLEAR_COAT_ROUGHNESS),
-                fac(ObjectPaintAttribute.ENABLED).is_true(),
+                type_id=fac(ObjectPaintAttribute.TYPE),
             )
 
         output = ngb.output(_BUNDLE_DISPLAY, SocketName.Paint)
@@ -1361,12 +1355,12 @@ class BeamDisplayInject(BaseShaderNode):
         incoming_paint = ngb.nc.seperate_bundle(PAINT3, incoming[SocketName.Paint])
 
         def merge(signature: NodeSignature, base: LinkBuilderBase, override: LinkBuilderBase):
-            enabled = ngb.nc.seperate_bundle(signature, override)[SocketName.Enabled]
+            enabled = ngb.nc.seperate_bundle(signature, override).enabled
             return ngb.nc.mix_bundle(signature, enabled, base, override)
 
         merged_paint = ngb.nc.combine_bundle(PAINT3, *(merge(PAINT_LAYER, incoming_paint[i], paint[i]) for i in range(len(PAINT3))))
         merged_vtx_color = merge(RGBA, incoming[SocketName.VertexColor], vtx_color)
-        display_info = ngb.nc.combine_bundle(DISPLAY_INFO, merged_paint, merged_vtx_color, ao_strength, True)
+        display_info = ngb.nc.combine_bundle(DISPLAY_INFO, merged_paint, merged_vtx_color, ao_strength)
 
         BNGS_INPUT.forward(closure, eval, exclude=(SocketName.DisplayInfo,))
         display_info >> eval[SocketName.DisplayInfo]
@@ -1505,7 +1499,7 @@ class BeamBDSF10Basic(BaseShaderNode):
         normal >> metallic[SocketName.Normal]
 
         rgba_rm_bundle = ngb.RGBA_seperate(rgba_rm)
-        reflectivity = ngb.nc.mix(rgba_rm_bundle[SocketName.Enabled], alpha, rgba_rm_bundle[SocketName.Alpha] * rm_factor) 
+        reflectivity = ngb.nc.mix(rgba_rm_bundle.enabled, alpha, rgba_rm_bundle[SocketName.Alpha] * rm_factor) 
         reflectivity *= ngb.nc.bool(closure[SocketName.ReflectionMode])
 
         shader = shader.mix(metallic, reflectivity)
@@ -1595,7 +1589,6 @@ class BeamBSDF15Detail(BaseShaderNode):
         result = ngb.nc.combine_bundle(DETAIL_LAYER)
         result >> ngb.output(SocketType.Bundle, "Detail")
 
-        result[SocketName.Enabled] << True
         normal >> result[SocketName.Normal]
         (color_m * 2 - 1) * (color_s * 2) >> result[SocketName.Color]
         def value(map: LinkBuilderBase, strength: LinkBuilderBase): return (1 - ((1 - map) * strength)) - 1
@@ -1905,7 +1898,6 @@ class BeamMaterial(BaseShaderNode):
         display_info = ngb.nc.combine_bundle(DISPLAY_INFO, output=eval[SocketName.DisplayInfo])
         ngb.nc.node(BeamObjectPaint)[SocketName.Paint] >> display_info[SocketName.Paint]
         DEFAULT_AO_STRENGTH >> display_info[SocketName.AmbientOcclusionStrength]
-        True >> display_info[SocketName.Enabled]
 
         shader = eval[SocketName.Shader]
         alpha = eval[SocketName.Alpha]

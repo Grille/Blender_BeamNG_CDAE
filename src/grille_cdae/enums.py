@@ -112,6 +112,7 @@ class SocketName(StrEnum):
     Value = "Value"
     Epsilon = "Epsilon"
     Enabled = "Enabled"
+    TypeId = "Type ID"
 
     ThinWall = "Thin Wall"
     SubsurfaceWeight = "Subsurface Weight"

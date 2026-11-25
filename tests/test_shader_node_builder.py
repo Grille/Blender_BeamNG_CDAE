@@ -4,13 +4,13 @@ import bpy
 
 from grille_cdae.common import *
 from grille_cdae.enums import *
-from grille_cdae.blender.shader_node_builder import NodeTreeBuilder, NodeSignature
+from grille_cdae.blender.shader_node_builder import NodeTreeBuilder, NodeSignature, BundleType
 
 
 
 INNER = NodeSignature(
     ("Color", SocketType.Color),
-    ("Enabled", SocketType.Bool),
+    ("Alpha", SocketType.Float),
 )
 OUTER = NodeSignature(
     ("Value", SocketType.Float),
@@ -52,8 +52,29 @@ class ShaderNodeBuilderTest(unittest.TestCase):
         combine = cast(Any, result).node
         self.assertEqual(combine.bl_idname, "NodeCombineBundle")
         self.assertEqual(result.get_output(), combine.outputs[0])
-        for name in ("Value", "Inner"): self.assertTrue(combine.inputs[name].is_linked, name)
+        for name in ("Value", "Inner", SocketName.TypeId): self.assertTrue(combine.inputs[name].is_linked, name)
 
         inner = combine.inputs["Inner"].links[0].from_node
         self.assertEqual(inner.bl_idname, "NodeCombineBundle")
-        for name in ("Color", "Enabled"): self.assertTrue(inner.inputs[name].is_linked, name)
+        for name in ("Color", "Alpha", SocketName.TypeId): self.assertTrue(inner.inputs[name].is_linked, name)
+
+
+    def test_bundle_type_id(self):
+        nc = self.ntb.nc
+        combine = cast(Any, nc.combine_bundle(INNER)).node
+        self.assertEqual([item.name for item in combine.bundle_items], ["Color", "Alpha", SocketName.TypeId])
+        self.assertEqual(combine.inputs[SocketName.TypeId].default_value, BundleType.ANY)
+
+        value = self.value()
+        combine = cast(Any, nc.combine_bundle(INNER, type_id=value)).node
+        self.assertTrue(combine.inputs[SocketName.TypeId].is_linked)
+
+
+    def test_bundle_helpers(self):
+        bundle = self.ntb.nc.seperate_bundle(INNER)
+        self.assertIs(bundle.enabled, bundle.enabled)  # created once
+        enabled = cast(Any, bundle.enabled).node
+        self.assertEqual(enabled.operation, "GREATER_THAN")
+        self.assertEqual(enabled.inputs[0].links[0].from_socket, bundle.node.outputs[SocketName.TypeId])
+        accepts = cast(Any, bundle.accepts(BundleType.FIRST)).node
+        self.assertEqual(accepts.operation, "MAXIMUM")
