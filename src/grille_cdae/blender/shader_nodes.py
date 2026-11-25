@@ -1335,7 +1335,6 @@ class BeamDisplayInject(BaseShaderNode):
     bl_idname = f"{SHADER_NODE_PREFIX}DisplayInject"
     bl_label = "BNGS Display Inject"
     ng_color_tag = GroupColorTag.SHADER
-    ng_version_minor = 1
 
 
     class Sockets(StrEnum):
@@ -1837,7 +1836,6 @@ class BeamMaterial(BaseShaderNode):
     bl_nclass = "SHADER"
     bl_width_default = 200
     ng_color_tag = GroupColorTag.SHADER
-    ng_version_minor = 1
 
 
     reflection_mode: ReflectionMode
