@@ -8,7 +8,7 @@ from grille_cdae.enums import *
 
 from .material_properties import *
 from .shader_nodes_utils import *
-from .shader_node_builder import NodeGroupBuilder, SocketCreateInfo, NodeGroupData, NodeSignature, LinkSource, LinkBuilderBase
+from .shader_node_builder import NodeGroupBuilder, SocketCreateInfo, NodeGroupData, NodeSignature, LinkSource, LinkBuilderBase, BundleType
 _SCI = SocketCreateInfo
 
 
@@ -1219,6 +1219,24 @@ class PaintTarget(StrEnum):
     V15 = "1.5"
 
 
+    @property
+    def type_id(self):
+        return _PAINT_TARGET_TYPE[self]
+
+
+
+class PaintType(IntEnum):
+    """PAINT_LAYER bundle type ids."""
+    ANY = BundleType.ANY
+    V10 = BundleType.FIRST
+    V15 = BundleType.FIRST + 1
+
+
+_PAINT_TARGET_TYPE: dict[PaintTarget, PaintType] = {
+    PaintTarget.NONE: PaintType.ANY,
+    PaintTarget.V10: PaintType.V10,
+    PaintTarget.V15: PaintType.V15,
+}
 _PAINT_LAYER_FIELDS: tuple[tuple[str, _SCI], ...] = (
     (SocketName.Color, _COLOR_DISPLAY),
     (SocketName.Alpha, _FLOAT_DISPLAY),
@@ -1260,15 +1278,19 @@ class BeamPaint(BaseShaderNode):
         for layer in range(1, self.layer_count + 1):
             for field, _ in _PAINT_LAYER_FIELDS:
                 self.inputs[self.input_name(layer, field)].hide = fields is not None and field not in fields
+        # the group is shared, the target reaches it through a hidden input
+        butils.set_default_value(self.inputs[SocketName.TypeId], int(PaintTarget(self.paint_target).type_id))
 
 
     def create_node_group(self, ngb):
         output = ngb.output(_BUNDLE_DISPLAY, SocketName.Paint)
-        def new_layer(layer: int):
+        def layer_inputs(layer: int):
             ngb.panel(f"Layer {layer}")
-            inputs = (ngb.input(info, self.input_name(layer, field)) for field, info in _PAINT_LAYER_FIELDS)
-            return ngb.nc.combine_bundle(PAINT_LAYER, *inputs)
-        ngb.nc.combine_bundle(PAINT3, *(new_layer(layer) for layer in range(1, self.layer_count + 1))) >> output
+            return [ngb.input(info, self.input_name(layer, field)) for field, info in _PAINT_LAYER_FIELDS]
+        layers = [layer_inputs(layer) for layer in range(1, self.layer_count + 1)]
+        ngb.panel("PRIVATE")
+        type_id = ngb.input(_INT_PRIVATE, SocketName.TypeId, default_value=int(PaintType.ANY))
+        ngb.nc.combine_bundle(PAINT3, *(ngb.nc.combine_bundle(PAINT_LAYER, *inputs, type_id=type_id) for inputs in layers)) >> output
 
 BeamPaint.annotate(
     paint_target = PaintTarget.to_bpy_enum("Target", default=PaintTarget.NONE, update=_BaseShaderNode_post_init)
@@ -1279,7 +1301,7 @@ BeamPaint.annotate(
 class ObjectPaintAttribute(StrEnum):
     """Object attributes the paint is read from, custom or registered properties ("grille_beamng_cdae_paint1_color").
     A missing attribute reads as 0 (BundleType.NULL), so a layer needs its type attribute set to show."""
-    TYPE = "type"  # the layer's bundle type id
+    TYPE = "type"  # the layer's bundle type id, a PaintType
     COLOR = "color"  # rgba, the alpha is the paint's alpha
     METALLIC = "metallic"
     ROUGHNESS = "roughness"

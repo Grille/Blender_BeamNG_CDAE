@@ -4,7 +4,7 @@ import bpy
 
 from grille_cdae.common import *
 from grille_cdae.enums import *
-from grille_cdae.blender.shader_nodes import ShaderNodeRegistry, BaseShaderNode, BeamRGBAMath, BeamImageTex, BeamBSDF15, BeamBSDFCollision, BeamUVAnimation, BeamUVData, ImageType, BeamBDSF10Basic, BeamImageTexConverter, BeamPaint, PaintTarget, BeamObjectPaint, ObjectPaintAttribute
+from grille_cdae.blender.shader_nodes import ShaderNodeRegistry, BaseShaderNode, BeamRGBAMath, BeamImageTex, BeamBSDF15, BeamBSDFCollision, BeamUVAnimation, BeamUVData, ImageType, BeamBDSF10Basic, BeamImageTexConverter, BeamPaint, PaintTarget, PaintType, BeamObjectPaint, ObjectPaintAttribute
 from grille_cdae.blender.shader_nodes import NODE_GROUP_VERSION_MAYOR_KEY, NODE_GROUP_VERSION_MINOR_KEY, update_node_groups, apply_deferred_updates
 
 import grille_cdae.addon as addon
@@ -243,6 +243,26 @@ class ShaderNodesTest(unittest.TestCase):
         self.assertEqual(hidden(PaintTarget.V10), {SocketName.Metallic, SocketName.ClearCoatRoughness})
         self.assertEqual(hidden(PaintTarget.V15), {SocketName.Alpha})
         self.assertEqual(hidden(PaintTarget.NONE), set())
+
+
+    def test_paint_target_type_id(self):
+        # the group is shared, every layer's type id comes from the node's hidden input
+        node = cast(BeamPaint, self.new(BeamPaint))
+        type_input = node.inputs[SocketName.TypeId]
+        self.assertTrue(type_input.hide)
+        for target, type_id in ((PaintTarget.NONE, PaintType.ANY), (PaintTarget.V10, PaintType.V10), (PaintTarget.V15, PaintType.V15)):
+            node.paint_target = target
+            self.assertEqual(type_input.default_value, type_id)  # pyright: ignore[reportAttributeAccessIssue]
+
+        group = not_none(node.node_tree)
+        group_input = next(n for n in group.nodes if isinstance(n, bpy.types.NodeGroupInput))
+        links = not_none(group_input.outputs[SocketName.TypeId].links)
+        self.assertEqual(len(links), BeamPaint.layer_count)
+        for link in links:
+            to_node = not_none(link.to_node)
+            self.assertIsInstance(to_node, bpy.types.NodeCombineBundle)
+            self.assertEqual(not_none(link.to_socket).name, SocketName.TypeId)
+            self.assertIn(SocketName.Metallic, to_node.inputs)  # a paint layer, not the PAINT3 bundle
 
 
     def test_object_paint_attributes(self):
