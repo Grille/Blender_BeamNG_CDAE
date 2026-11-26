@@ -1,0 +1,291 @@
+{
+  "collision": {
+    "Stages": [
+      {
+        "baseColorFactor": [
+          1,
+          0,
+          1,
+          0
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "alphaRef": 255,
+    "alphaTest": true,
+    "castShadows": false,
+    "class": "Material",
+    "groundType": "ASPHALT",
+    "mapTo": "collision",
+    "name": "collision",
+    "version": 1.0
+  },
+  "v10_basic": {
+    "Stages": [
+      {
+        "baseColorFactor": [
+          0.5838315006372918,
+          0.7977377471499069,
+          0.9546871607410429,
+          0.5
+        ],
+        "baseColorMap": "diffuse.png",
+        "instanceDiffuse": true,
+        "instanceEmissive": false,
+        "useAnisotropic": true,
+        "vertColor": false,
+        "vertColorEmissive": false
+      },
+      {},
+      {},
+      {}
+    ],
+    "activeLayers": 1,
+    "alphaRef": 0,
+    "alphaTest": false,
+    "castShadows": true,
+    "class": "Material",
+    "doubleSided": false,
+    "dynamicCubemap": true,
+    "groundType": "ASPHALT",
+    "invertBackFaceNormals": false,
+    "mapTo": "v10_basic",
+    "name": "v10_basic",
+    "translucent": false,
+    "version": 1.0
+  },
+  "v15_basic": {
+    "Stages": [
+      {
+        "ambientOcclusionFactor": 1.0,
+        "baseColorFactor": [
+          0.9063317593127924,
+          0.7353569830524495,
+          0.48452920783154513,
+          1.0
+        ],
+        "baseColorMap": "base.png",
+        "clearCoatFactor": 0.0,
+        "clearCoatRoughnessFactor": 1.0,
+        "emissiveFactor": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "instanceDiffuse": false,
+        "instanceEmissive": false,
+        "metallicFactor": 0.699999988079071,
+        "metallicMap": "metal.png",
+        "normalFactor": 1.0,
+        "normalMap": "normal.png",
+        "normalMapStrength": 0.800000011920929,
+        "opacityFactor": 0.8999999761581421,
+        "roughnessFactor": 0.30000001192092896,
+        "useAnisotropic": true,
+        "vertColor": true,
+        "vertColorEmissive": false
+      },
+      {},
+      {},
+      {}
+    ],
+    "activeLayers": 1,
+    "alphaRef": 102,
+    "alphaTest": true,
+    "castShadows": false,
+    "class": "Material",
+    "doubleSided": true,
+    "dynamicCubemap": true,
+    "groundType": "METAL",
+    "invertBackFaceNormals": false,
+    "mapTo": "v15_basic",
+    "name": "v15_basic",
+    "translucent": false,
+    "version": 1.5
+  },
+  "v15_blender_nodes": {
+    "Stages": [
+      {
+        "ambientOcclusionFactor": 1.0,
+        "baseColorFactor": [
+          0.7353569830524495,
+          0.7977377471499069,
+          0.8543058250926958,
+          1.0
+        ],
+        "baseColorMap": "base3.png",
+        "baseColorScale": [
+          2.0,
+          3.0
+        ],
+        "clearCoatFactor": 0.0,
+        "clearCoatRoughnessFactor": 1.0,
+        "diffuseMapUseUV": 0,
+        "emissiveFactor": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "instanceDiffuse": false,
+        "instanceEmissive": false,
+        "metallicFactor": 0.0,
+        "opacityFactor": 1.0,
+        "roughnessFactor": 0.25,
+        "roughnessMap": "rough.png",
+        "useAnisotropic": true,
+        "vertColor": false,
+        "vertColorEmissive": false
+      },
+      {},
+      {},
+      {}
+    ],
+    "activeLayers": 1,
+    "alphaRef": 0,
+    "alphaTest": false,
+    "castShadows": true,
+    "class": "Material",
+    "doubleSided": false,
+    "dynamicCubemap": true,
+    "groundType": "ASPHALT",
+    "invertBackFaceNormals": false,
+    "mapTo": "v15_blender_nodes",
+    "name": "v15_blender_nodes",
+    "translucent": false,
+    "version": 1.5
+  },
+  "v15_detail": {
+    "Stages": [
+      {
+        "ambientOcclusionFactor": 1.0,
+        "baseColorFactor": [
+          0.9999999999999999,
+          0.9999999999999999,
+          0.9999999999999999,
+          1.0
+        ],
+        "baseColorMap": "base2.png",
+        "clearCoatFactor": 0.0,
+        "clearCoatRoughnessFactor": 1.0,
+        "detailBaseColorMapStrength": 0.6000000238418579,
+        "detailFactor": 1.0,
+        "detailMap": "detail.png",
+        "detailMapUseUV": 1,
+        "detailNormalFactor": 1.0,
+        "detailNormalMap": "detail_normal.png",
+        "detailNormalMapStrength": 0.5,
+        "detailScale": [
+          4.0,
+          8.0
+        ],
+        "emissiveFactor": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "instanceDiffuse": false,
+        "instanceEmissive": false,
+        "metallicFactor": 0.0,
+        "normalFactor": 1.0,
+        "normalMap": "normal2.png",
+        "normalMapStrength": 1.0,
+        "opacityFactor": 1.0,
+        "roughnessFactor": 0.5,
+        "useAnisotropic": true,
+        "vertColor": false,
+        "vertColorEmissive": false
+      },
+      {},
+      {},
+      {}
+    ],
+    "activeLayers": 1,
+    "alphaRef": 0,
+    "alphaTest": false,
+    "castShadows": true,
+    "class": "Material",
+    "doubleSided": false,
+    "dynamicCubemap": true,
+    "groundType": "ASPHALT",
+    "invertBackFaceNormals": false,
+    "mapTo": "v15_detail",
+    "name": "v15_detail",
+    "translucent": false,
+    "version": 1.5
+  },
+  "v15_stages": {
+    "Stages": [
+      {
+        "ambientOcclusionFactor": 1.0,
+        "baseColorFactor": [
+          0.9999999999999999,
+          0.9999999999999999,
+          0.9999999999999999,
+          1.0
+        ],
+        "clearCoatFactor": 0.5,
+        "clearCoatRoughnessFactor": 0.20000000298023224,
+        "colorPaletteFactor": 1.0,
+        "colorPaletteMap": "palette.png",
+        "emissiveFactor": [
+          0.48452920783154513,
+          0.6651850891023338,
+          0.7977377471499069
+        ],
+        "instanceDiffuse": false,
+        "instanceEmissive": false,
+        "metallicFactor": 0.0,
+        "opacityFactor": 1.0,
+        "roughnessFactor": 0.5,
+        "useAnisotropic": true,
+        "vertColor": false,
+        "vertColorEmissive": false
+      },
+      {
+        "ambientOcclusionFactor": 1.0,
+        "ambientOcclusionMap": "ao.png",
+        "ambientOcclusionMapUseUV": 1,
+        "baseColorFactor": [
+          0.9999999999999999,
+          0.9999999999999999,
+          0.9999999999999999,
+          1.0
+        ],
+        "clearCoatFactor": 0.0,
+        "clearCoatRoughnessFactor": 1.0,
+        "emissiveFactor": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "instanceDiffuse": false,
+        "instanceEmissive": false,
+        "metallicFactor": 1.0,
+        "opacityFactor": 1.0,
+        "opacityMap": "overlay.png",
+        "roughnessFactor": 0.5,
+        "useAnisotropic": true,
+        "vertColor": false,
+        "vertColorEmissive": false
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "alphaRef": 0,
+    "alphaTest": false,
+    "castShadows": true,
+    "class": "Material",
+    "doubleSided": false,
+    "dynamicCubemap": true,
+    "groundType": "my_ground",
+    "invertBackFaceNormals": false,
+    "mapTo": "v15_stages",
+    "name": "v15_stages",
+    "translucent": true,
+    "translucentBlendOp": "PreMulAlpha",
+    "version": 1.5
+  }
+}

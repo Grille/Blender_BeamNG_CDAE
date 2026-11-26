@@ -17,6 +17,7 @@ NODE_GROUP_JSON_KEY = "grille_beamng_cdae_ngjson"
 NODE_GROUP_VERSION_MAYOR_KEY = "grille_beamng_cdae_mayor_version"
 NODE_GROUP_VERSION_MINOR_KEY = "grille_beamng_cdae_minor_version"
 SHADER_NODE_PREFIX = "ShaderNodeCustom.grille_beamng_cdae_"
+UPGRADE_V0_10_OPERATOR = "grille.upgrade_v0_10_material"  # material_operators.py, nodes only show it
 
 RGBA = NodeSignature(
     (SocketName.Color, SocketType.Color),
@@ -254,7 +255,13 @@ class BaseShaderNode(ShaderNodeCustomGroup):
     @property
     def is_node_group_mayor_outdated(self):
         """Interface changed, the node tree may need fixing after the update."""
-        return self.node_tree is not None and self.ng_version_mayor > self.node_tree_version[0]
+        return self.node_tree is not None and not self.is_node_group_v0_10 and self.ng_version_mayor > self.node_tree_version[0]
+
+
+    @property
+    def is_node_group_v0_10(self):
+        """A group of the released 0.10 addon (no version), the node can't be updated, its material is upgraded as a whole."""
+        return self.node_tree is not None and NODE_GROUP_VERSION_MAYOR_KEY not in self.node_tree
 
 
     @classmethod
@@ -368,7 +375,15 @@ class BaseShaderNode(ShaderNodeCustomGroup):
 
 
     def draw_buttons(self, context: bpy.types.Context, layout: bpy.types.UILayout):
-        if self.is_node_group_mayor_outdated:
+        if self.is_node_group_v0_10:
+            col = layout.column()
+            col.alert = True
+            col.label(text="Node from addon version 0.10")
+            op: Any = col.operator(UPGRADE_V0_10_OPERATOR, text="Upgrade 0.10 Material", icon="FILE_REFRESH")
+            # nodes inside a group leave it to the context material
+            owner = next((bmat for bmat in bpy.data.materials if bmat.node_tree == self.id_data), None)
+            if owner is not None: op.material = owner.name
+        elif self.is_node_group_mayor_outdated:
             row = layout.row()
             row.alert = True
             row.context_pointer_set("node", self)

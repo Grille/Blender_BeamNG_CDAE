@@ -30,6 +30,18 @@ class MaterialPanel(basetypes.Panel):
         mat = context.material
         assert mat is not None
 
+        if is_v0_10_material(mat):
+            box = layout.box()
+            box.alert = True
+            box.label(text="Made with addon version 0.10", icon="ERROR")
+            row = box.row()
+            args: Any = row.operator(OT_UpgradeV010Material.bl_idname, text="Upgrade")
+            args.material = mat.name
+            others = sum(1 for _ in iter_v0_10_materials())
+            if others > 1:
+                args = row.operator(OT_UpgradeV010Material.bl_idname, text=f"Upgrade All ({others})")
+                args.all = True
+
         gts = MaterialProperties.groundtype_select[mat]
         layout.prop(mat, MaterialProperties.groundtype_select.key)
         if gts == GROUNDMODEL_CUSTOM:
