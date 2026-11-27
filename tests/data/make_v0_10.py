@@ -1,6 +1,6 @@
 """
 Writes the 0.10 upgrade fixtures with the released 0.10 addon (tag v10b5.1):
-  v0_10.blend           materials built from 0.10 nodes, the way 0.10 users built them
+  v0_10.blend           materials built from 0.10 nodes, the way 0.10 users built them, and billboard objects
   v0_10.materials.json  what 0.10 exported for each of them (material name -> json)
 
 Run from the repo root, the factory startup keeps the installed addon out:
@@ -161,11 +161,23 @@ def build():
     t.link(t.new("ShaderNodeBsdfPrincipled"), 0, t.output, "Surface")
 
 
+def build_objects():
+    # billboard object properties, read back by the current addon
+    def obj(name: str, role: str, mesh: bool, **props):
+        o = bpy.data.objects.new(name, bpy.data.meshes.new(name) if mesh else None)
+        bpy.context.scene.collection.objects.link(o)
+        setattr(o, "grille_beamng_cdae_role", role)
+        for key, value in props.items(): setattr(o, "grille_beamng_cdae_" + key, value)
+    obj("billboard", "Billboard", True, lod_size=32, bb_flag0=True)
+    obj("autobillboard", "AutoBillboard", False, lod_size=128, bb_dimension=256, bb_equator_steps=8)
+
+
 def main():
     MaterialBuilder = load_v010()
     for o in list(bpy.data.objects): bpy.data.objects.remove(o)
     for m in list(bpy.data.materials): bpy.data.materials.remove(m)
     build()
+    build_objects()
 
     exported = {}
     for bmat in bpy.data.materials:
@@ -175,7 +187,9 @@ def main():
     with open(os.path.join(OUT_DIR, "v0_10.materials.json"), "w", encoding="utf-8") as f:
         json.dump(exported, f, indent=2, sort_keys=True)
         f.write("\n")
-    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT_DIR, "v0_10.blend"), compress=True)
+    blend = os.path.join(OUT_DIR, "v0_10.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=blend, compress=True)
+    if os.path.exists(blend + "1"): os.remove(blend + "1")  # blender's backup of the old fixture
 
 
 main()
