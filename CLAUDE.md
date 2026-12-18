@@ -6,9 +6,11 @@ Blender addon (targets Blender 5.x, min 4.5) for BeamNG.drive's model formats (`
 
 ## Commands
 
-Everything imports `bpy`, so tests run inside Blender. `blender` is not on PATH; it lives at `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`.
+Everything imports `bpy`, so tests run inside Blender. `blender` is not on PATH. The repo sits in a Blender version's user folder (`Blender\<version>\scripts\addons\`), so take the version from there (run from the repo root):
 
 ```powershell
+$blender = "$env:ProgramFiles\Blender Foundation\Blender $((Get-Item ..\..\..).Name)\blender.exe"
+
 # all tests (~2s)
 & $blender -b --factory-startup --python tests/run_tests.py
 

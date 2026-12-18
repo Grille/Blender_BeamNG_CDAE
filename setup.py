@@ -42,7 +42,7 @@ def setup():
     cleanup_dir(modules_dir)
     cleanup_dir(bpy_dir)
     install_package(modules_dir, "msgpack")
-    install_package(bpy_dir, "fake-bpy-module-5.2")
+    install_package(bpy_dir, "fake-bpy-module-latest")
 
 
 if __name__ == "__main__": setup()
