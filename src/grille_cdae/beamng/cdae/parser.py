@@ -175,14 +175,19 @@ class CdaeParser:
         def shape_loop_data(array: np.typing.NDArray[np.float32], vec_size: int):
             return array.reshape(-1, vec_size)[indices].reshape(-1, 3, vec_size)[:, [2, 1, 0], :].reshape(-1, vec_size)
 
+        def shape_loop_uvs(tverts: np.typing.NDArray[np.float32]):
+            uvs = shape_loop_data(tverts, 2)
+            uvs[:, 1] = 1.0 - uvs[:, 1] # cdae has V pointing down
+            return uvs
+
         if info.tverts0.element_count:
             layer = mesh.uv_layers.new(name="UV0")
-            loop_tverts = shape_loop_data(info.tverts0.to_array(), 2)
+            loop_tverts = shape_loop_uvs(info.tverts0.to_array())
             butils.np_set(layer.data, "uv", loop_tverts)
 
         if info.tverts1.element_count:
             layer = mesh.uv_layers.new(name="UV1")
-            loop_tverts = shape_loop_data(info.tverts0.to_array(), 2)
+            loop_tverts = shape_loop_uvs(info.tverts0.to_array())
             butils.np_set(layer.data, "uv", loop_tverts)
 
         if info.colors.element_count:
