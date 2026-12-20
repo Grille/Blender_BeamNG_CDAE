@@ -187,7 +187,7 @@ class CdaeParser:
 
         if info.tverts1.element_count:
             layer = mesh.uv_layers.new(name="UV1")
-            loop_tverts = shape_loop_uvs(info.tverts0.to_array())
+            loop_tverts = shape_loop_uvs(info.tverts1.to_array())
             butils.np_set(layer.data, "uv", loop_tverts)
 
         if info.colors.element_count:

@@ -78,3 +78,8 @@ class MeshDataTest(unittest.TestCase):
         np.testing.assert_allclose(cdae.meshes[0].tverts1.to_array().reshape(-1, 2), [(u, 1 - v) for u, v in UVS1], atol=1e-6)
         # dae and Blender both have V pointing up
         np.testing.assert_allclose(uvs_by_position(import_mesh(cdae), "UV0"), UVS0, atol=1e-6)
+
+
+    def test_second_uv_layer(self):
+        mesh = import_mesh(read_dae(make_dae()))
+        np.testing.assert_allclose(uvs_by_position(mesh, "UV1"), UVS1, atol=1e-6)
