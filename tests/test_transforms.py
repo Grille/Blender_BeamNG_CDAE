@@ -152,3 +152,60 @@ class TransformTest(unittest.TestCase):
                     imported = [obj for obj in bpy.data.objects if obj.type == 'MESH' and obj != self.obj]
                     self.assertEqual(len(imported), 1)
                     np.testing.assert_allclose(sort_rows(world_verts(imported[0])), expected, atol=1e-2)
+
+
+    def build_nested(self, apply_scale: bool, animated: bool = False):
+        """grandparent (empty) > parent > child, all moved, rotated and uniformly scaled"""
+        objects: list[bpy.types.Object] = []
+        for i, name in enumerate(("grandparent", "parent", "child")):
+            mesh = None
+            if i > 0:
+                mesh = bpy.data.meshes.new(name)
+                mesh.from_pydata(VERTS, [], FACES)
+            obj = bpy.data.objects.new(name, mesh)
+            obj.parent = objects[-1] if objects else None
+            obj.location = (10, i, 0)
+            obj.rotation_euler = (0.3 * i, 0.5, 0.2)
+            obj.scale = (2, 2, 2)
+            if animated:
+                obj.keyframe_insert("location", frame=0)
+                obj.location.z = 7
+                obj.keyframe_insert("location", frame=100)
+            not_none(bpy.context.scene).collection.objects.link(obj)
+            objects.append(obj)
+        not_none(bpy.context.scene).frame_set(0)
+
+        builder = CdeaBuilder()
+        builder.tree.build_mode = CdaeTreeBuildMode.BLENDER_HIERARCHY
+        builder.mesh_builder.eval_mode = MeshDataEvalMode.Depsgraph
+        builder.mesh_builder.apply_scale = apply_scale
+        builder.sampler.sample_keyframes_enabled = animated
+        builder.tree.add_objects(set(objects))
+        builder.build()
+        return builder.cdae, objects
+
+
+    def test_nested_objects_keep_world_positions(self):
+        for apply_scale in (True, False):
+            with self.subTest(apply_scale=apply_scale):
+                self.setUp()
+                cdae, objects = self.build_nested(apply_scale)
+                expected = sort_rows(np.vstack([world_verts(obj) for obj in objects if obj.type == 'MESH']))
+
+                CdaeParser().parse(self.read_dae(self.write_dae(cdae)))
+                not_none(bpy.context.view_layer).update()
+                imported = [obj for obj in bpy.data.objects if obj.type == 'MESH' and obj not in objects]
+                self.assertEqual(len(imported), 2)
+                actual = sort_rows(np.vstack([world_verts(obj) for obj in imported]))
+                np.testing.assert_allclose(actual, expected, atol=1e-2)
+
+
+    def test_nested_keyframes_are_relative_to_parent(self):
+        cdae, objects = self.build_nested(True, animated=True)
+        matrices = [[Transforms(loc, Vec3F.ONE, rot).to_blender_matrix() for loc, rot in zip(
+            cdae.nodeTranslations.unpack_list()[node * 2:][:2], cdae.nodeRotations.unpack_list()[node * 2:][:2])] for node in range(2)]
+        for index, frame in enumerate((0, 50)):
+            not_none(bpy.context.scene).frame_set(frame)
+            for world, obj in ((matrices[0][index], objects[1]), (matrices[0][index] @ matrices[1][index], objects[2])):
+                np.testing.assert_allclose(world.translation, obj.matrix_world.translation, atol=1e-2)
+                self.assertGreater(abs(world.to_quaternion().dot(obj.matrix_world.to_quaternion())), 0.9999)

@@ -453,20 +453,21 @@ class CdaeKeyframeSampler:
         return seq
 
 
-    def sample(self, obj: types.Object | None):
+    def sample(self, obj: types.Object | None, parent_obj: types.Object | None = None):
+        """The current transforms are in world space, keyframes relative to `parent_obj`."""
         transforms_enabled = obj is not None and self.sample_transforms_enabled
         keyframes_enabled = obj is not None and self.sample_keyframes_enabled
         obj = cast(types.Object, obj)
         transforms = self.sample_current(obj) if transforms_enabled else Transforms()
         if keyframes_enabled:
-            self.sample_keyframes(obj)
+            self.sample_keyframes(obj, parent_obj)
         else:
             self.nodes_enabled.append(False)
         return CdaeKeyframeSampler.Result(transforms, keyframes_enabled)
 
 
 
-    def sample_keyframes(self, obj: bpy.types.Object):
+    def sample_keyframes(self, obj: bpy.types.Object, parent_obj: types.Object | None = None):
 
         scene = not_none(bpy.context.scene)
         
@@ -478,18 +479,24 @@ class CdaeKeyframeSampler:
         for iframe in (range(self.sample_count)):
             scaled_frame = iframe * frame_scale
             final_frame = scaled_frame + self.start
-            self.keyframes.append(self.sample_frame(obj, scene, final_frame))
+            self.keyframes.append(self.sample_frame(obj, scene, final_frame, parent_obj))
 
         scene.frame_set(frame_backup)
 
         self.nodes_enabled.append(True)
 
 
-    def sample_frame(self, obj: types.Object, scene: types.Scene, frame: float) -> Transforms:
+    def sample_frame(self, obj: types.Object, scene: types.Scene, frame: float, parent_obj: types.Object | None = None) -> Transforms:
         intframe = int(frame)
         subframe = frame - intframe
         scene.frame_set(intframe, subframe=subframe)
-        return self.sample_current(obj)
+        transforms = self.sample_current(obj)
+        if parent_obj is None: return transforms
+
+        # keyframes have no scale, neither has the parent they are relative to
+        parent = self.sample_current(parent_obj).without_scale().to_blender_matrix()
+        local = Transforms.from_blender_matrix(parent.inverted_safe() @ transforms.without_scale().to_blender_matrix())
+        return Transforms(local.translation, transforms.scale, local.rotation)
     
 
     def sample_current(self, obj: bpy.types.Object) -> Transforms:
@@ -518,14 +525,21 @@ class CdeaBuilder:
         if self.mesh_builder.eval_mode == MeshDataEvalMode.Depsgraph:
             self.mesh_builder.depsgraph = bpy.context.evaluated_depsgraph_get()
 
-        def add_node(node: CdaeTree.Node, parent_index: int = -1) -> int:
+        def add_node(node: CdaeTree.Node, parent_index: int = -1, parent_obj: types.Object | None = None, parent_matrix: mathutils.Matrix = mathutils.Matrix()) -> int:
             
-            node_samples = self.sampler.sample(node.bpy_sample_obj)
-            transforms = node_samples.transforms
+            sample_obj = node.bpy_sample_obj
+            transforms = self.sampler.sample(sample_obj, parent_obj).transforms
 
             if self.mesh_builder.apply_scale:
                 self.mesh_builder.scale = transforms.scale
-                transforms = Transforms(transforms.translation, Vec3F.ONE, transforms.rotation)
+                transforms = transforms.without_scale()
+
+            # sampled in world space, but nodes are relative to their parent; nodes without object don't move
+            if sample_obj is None or not self.sampler.sample_transforms_enabled:
+                transforms = Transforms.IDENTITY
+            elif parent_index >= 0:
+                transforms = Transforms.from_blender_matrix(parent_matrix.inverted_safe() @ transforms.to_blender_matrix())
+            node_matrix = parent_matrix @ transforms.to_blender_matrix()
 
             (node_index, flat_node) = flat_tree.create_node(node.name, parent_index, transforms)
 
@@ -539,7 +553,7 @@ class CdeaBuilder:
                     flat_meshes.append(self.mesh_builder.build_from_object(mesh.bpy_mesh_obj))
 
             for child in node.nodes:
-                add_node(child, node_index)
+                add_node(child, node_index, sample_obj or parent_obj, node_matrix)
 
             return node_index
         

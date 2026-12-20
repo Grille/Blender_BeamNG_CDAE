@@ -385,6 +385,14 @@ class Transforms(tuple[Vec3F, Vec3F, Quat4I16]):
         rotation = Quat4I16.from_blender_quaternion(matrix.to_quaternion())
         scale = Vec3F.from_seq(matrix.to_scale())
         return cls(translation, scale, rotation)
+
+
+    def to_blender_matrix(self):
+        return mathutils.Matrix.LocRotScale(self.translation, self.rotation.to_blender_quaternion(), self.scale)
+
+
+    def without_scale(self):
+        return Transforms(self.translation, Vec3F.ONE, self.rotation)
     
 
 Transforms.IDENTITY = Transforms()
