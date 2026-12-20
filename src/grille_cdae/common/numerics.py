@@ -197,6 +197,7 @@ Vec4F.ONE = Vec4F(1.0, 1.0, 1.0, 0.0)
 
 
 class _Quat4F(_Vec4F):
+    """Stored like in BeamNG's files as (x, y, z, -w). Blender and Collada share one convention, both pairs do the same."""
     __slots__ = ()
 
     @classmethod
@@ -208,7 +209,7 @@ class _Quat4F(_Vec4F):
     @classmethod
     def from_collada_quaternion(cls, quat: mathutils.Quaternion | Tuple4F):
         if isinstance(quat, tuple): quat = mathutils.Quaternion(quat)
-        return cls(-quat.w, quat.x, quat.y, quat.z)
+        return cls(quat.x, quat.y, quat.z, -quat.w)
     
     
     def to_collada_quaternion(self):
@@ -216,7 +217,7 @@ class _Quat4F(_Vec4F):
     
     
     def to_blender_quaternion(self):
-        return mathutils.Quaternion((self.x, self.y, self.z, -self.w))
+        return mathutils.Quaternion((-self.w, self.x, self.y, self.z))
     
 
 

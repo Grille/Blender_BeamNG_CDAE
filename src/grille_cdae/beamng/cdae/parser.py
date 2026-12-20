@@ -156,7 +156,6 @@ class CdaeParser:
         vert_count = vert_positions.shape[0]
 
         vert_indices = vert_indices.reshape(-1, 3)[:, [2, 1, 0]]
-        vert_positions[:, 0:2] *= -1
 
         loop_start = np.arange(face_count, dtype=np.int32) * 3
         loop_total = np.full(face_count, 3, dtype=np.int32)
@@ -193,7 +192,6 @@ class CdaeParser:
 
         if info.norms.element_count:
             loop_normals = shape_loop_data(info.norms.to_array(), 3)
-            loop_normals[:, 0:2] *= -1
             mesh.normals_split_custom_set(loop_normals) # pyright: ignore[reportArgumentType]
 
         if self.validate:

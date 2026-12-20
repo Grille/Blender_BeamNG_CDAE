@@ -204,6 +204,7 @@ class Accessors:
 
 
 class DaeMatrix:
+    """Values in file order. Collada matrices are row-major, the translation is at 3, 7 and 11."""
 
     def __init__(self, values: NDArray[np.float32]):
         self.values = values
@@ -211,11 +212,11 @@ class DaeMatrix:
 
     @staticmethod
     def from_matrix(matrix: mathutils.Matrix):
-        return DaeMatrix(np.array(matrix, dtype=np.float32).flatten(order='F'))
+        return DaeMatrix(np.array(matrix, dtype=np.float32).flatten())
     
 
     def to_matrix(self):
-        array = np.array(self.values, dtype=np.float32).reshape((4, 4), order='F')
+        array = np.array(self.values, dtype=np.float32).reshape((4, 4))
         return mathutils.Matrix(array) # pyright: ignore[reportArgumentType]
 
 

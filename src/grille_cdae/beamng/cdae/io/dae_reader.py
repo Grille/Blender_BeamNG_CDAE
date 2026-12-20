@@ -273,8 +273,6 @@ def convert_geometry(geo: Geometry, material_dict: dict[str,str], cdae: CdaeV31,
         vtx_offset = next_vtx_offset
 
     dst_indices = dst_indices.reshape(-1, 3)[:, [2, 1, 0]]
-    dst_verts[:, 0:2] *= -1
-    dst_norms[:, 0:2] *= -1
 
     mesh.verts.set_array(dst_verts * scale)
     mesh.norms.set_array(dst_norms)
