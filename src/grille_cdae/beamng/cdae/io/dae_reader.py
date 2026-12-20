@@ -87,7 +87,7 @@ def parse_input(xml: XmlReader) -> Geometry.Triangles.Input:
 
 def parse_triangles(xml: XmlReader, parent: Geometry) -> Geometry.Triangles:
     triangle_count = xml.get_int(DaeAttributes.COUNT)
-    material_name = xml.get(DaeAttributes.MATERIAL)
+    material_name = xml.element.get(DaeAttributes.MATERIAL) # optional, e.g. missing on collision meshes
     indices = xml.find(DaeTag.p).parse_array(np.int32)
 
     inputlist = xml.findall(DaeTag.input)
@@ -161,7 +161,8 @@ def parse_node(xml: XmlReader) -> Node:
     geometry = xml.find_optional(DaeTag.instance_geometry)
     if geometry is not None:
         url = geometry.get("url")[1:]
-        materials = geometry.find(DaeTag.bind_material, DaeTag.technique_common).findall(DaeTag.instance_material)
+        bindings = geometry.find_optional(DaeTag.bind_material, DaeTag.technique_common)
+        materials = bindings.findall(DaeTag.instance_material) if bindings is not None else []
         matdict = {mat.get("symbol"): mat.get("target", "")[1:] for mat in materials}
         res.geometry_instance = GeometryInstance(url, matdict)
 
@@ -221,7 +222,10 @@ def convert_geometry(geo: Geometry, material_dict: dict[str,str], cdae: CdaeV31,
 
     vtx_offset = 0
     for item in geo.triangles:
-        material = cdae.get_material_index(material_dict.get(item.material_name, "mat_0"), True)
+        if item.material_name is None:
+            material = CdaeV31.Mesh.DrawRegion.InfoMask.NO_MATERIAL
+        else:
+            material = cdae.get_material_index(material_dict.get(item.material_name, "mat_0"), True)
         vtx_count = item.triangle_count * 3
         region = CdaeV31.Mesh.DrawRegion(vtx_offset, vtx_count, material)
         regions.append(region)
@@ -267,7 +271,8 @@ def convert_geometry(geo: Geometry, material_dict: dict[str,str], cdae: CdaeV31,
             tverts1_enabled = True
 
         if src_colors is not None:
-            dst_colors[vtx_offset:next_vtx_offset] = src_colors
+            # RGB or RGBA, alpha stays 1 if missing
+            dst_colors[vtx_offset:next_vtx_offset, :src_colors.shape[1]] = src_colors
             colors_enabled = True
 
         vtx_offset = next_vtx_offset

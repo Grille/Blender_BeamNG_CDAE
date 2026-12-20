@@ -83,3 +83,26 @@ class MeshDataTest(unittest.TestCase):
     def test_second_uv_layer(self):
         mesh = import_mesh(read_dae(make_dae()))
         np.testing.assert_allclose(uvs_by_position(mesh, "UV1"), UVS1, atol=1e-6)
+
+
+    def test_dae_colors_without_alpha(self):
+        rgb = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)]
+        for colors in (rgb, [(*color, 0.0) for color in rgb]):
+            with self.subTest(channels=len(colors[0])):
+                cdae = read_dae(make_dae(colors))
+                expected = [(*color, 1.0)[:4] if len(color) == 3 else color for color in colors]
+                np.testing.assert_allclose(cdae.meshes[0].get_vec4f_colors().reshape(-1, 4), expected, atol=1e-2)
+
+
+    def test_dae_without_material(self):
+        NO_MATERIAL = CdaeV31.Mesh.DrawRegion.InfoMask.NO_MATERIAL
+        for has_material, has_binding in ((True, True), (True, False), (False, False)):
+            with self.subTest(has_material=has_material, has_binding=has_binding):
+                self.setUp()
+                cdae = read_dae(make_dae(has_material=has_material, has_binding=has_binding))
+                region = cdae.meshes[0].unpack_regions()[0]
+                self.assertEqual(bool(region.raw_info & NO_MATERIAL), not has_material)
+
+                mesh = import_mesh(cdae)
+                material = mesh.materials[mesh.polygons[0].material_index]
+                self.assertEqual(material.name if material else None, "some_material" if has_material else None)

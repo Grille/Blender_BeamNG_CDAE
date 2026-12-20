@@ -87,7 +87,7 @@ class Geometry:
     class Triangles:
         owner: Geometry
         triangle_count: int
-        material_name: str
+        material_name: str | None
         indices: NDArray[np.int32]
         inputs: list[Geometry.Triangles.Input]
 

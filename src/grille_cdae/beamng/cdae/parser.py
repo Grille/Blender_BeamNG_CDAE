@@ -105,7 +105,7 @@ class CdaeParser:
             if len(aligned_scales) > 0: obj.scale = aligned_scales[index]
 
         for mesh_info in scene.meshes:
-            self.build_mesh(mesh_info.info, mesh_info.mesh)
+            self.build_mesh(mesh_info.info, mesh_info.mesh, len(scene.materials))
             self.add_materials(mesh_info.info, mesh_info.mesh, scene)
 
 
@@ -114,8 +114,12 @@ class CdaeParser:
         for mat_info in scene.materials:
             mesh.materials.append(mat_info.material)
 
+        # empty slot for regions without material
+        if any(region.info_obj().has_no_mat for region in info.unpack_regions()):
+            mesh.materials.append(None)
 
-    def get_clean_data(self, info: CdaeV31.Mesh):
+
+    def get_clean_data(self, info: CdaeV31.Mesh, no_material_index: int = 0):
 
         all_indices = info.indices.to_array().reshape(-1, 3)
         positions = info.verts.to_array().reshape(-1, 3)
@@ -135,18 +139,19 @@ class CdaeParser:
             tris = tris[mask]
 
             region_triangles.append(tris)
-            region_materials.extend([region.material] * len(tris))
+            material = no_material_index if region.info_obj().has_no_mat else region.material
+            region_materials.extend([material] * len(tris))
 
         indices = np.vstack(region_triangles).ravel()
         return (positions, indices, np.array(region_materials, dtype=np.int32))
     
 
-    def build_mesh(self, info: CdaeV31.Mesh, mesh: bpy.types.Mesh):
+    def build_mesh(self, info: CdaeV31.Mesh, mesh: bpy.types.Mesh, no_material_index: int = 0):
 
         if (info.type != CdaeV31.MeshType.STANDARD):
             return
         
-        positions, indices, mat_indices = self.get_clean_data(info)
+        positions, indices, mat_indices = self.get_clean_data(info, no_material_index)
 
         loop_count = len(indices)
         face_count = loop_count // 3
