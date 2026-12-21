@@ -1,10 +1,14 @@
+import math
+import os
+import tempfile
 import unittest
 
 import bpy
+from mathutils import Vector
 
 from grille_cdae.common import *
 from grille_cdae.enums import *
-from grille_cdae.blender.shader_nodes import ShaderNodeRegistry, BaseShaderNode, BeamRGBAMath, BeamImageTex, BeamBSDF15, BeamBSDFCollision, BeamUVAnimation, BeamUVData, ImageType, BeamBDSF10Basic, BeamImageTexConverter, BeamPaint, PaintTarget, PaintType, BeamObjectPaint, ObjectPaintAttribute
+from grille_cdae.blender.shader_nodes import ShaderNodeRegistry, BaseShaderNode, BeamRGBAMath, BeamImageTex, BeamBSDF15, BeamBSDFCollision, BeamDetailNormal, BeamUVAnimation, BeamUVData, ImageType, BeamBDSF10Basic, BeamImageTexConverter, BeamPaint, PaintTarget, PaintType, BeamObjectPaint, ObjectPaintAttribute
 from grille_cdae.blender.shader_nodes import NODE_GROUP_VERSION_MAYOR_KEY, NODE_GROUP_VERSION_MINOR_KEY, update_node_groups, apply_deferred_updates
 
 import grille_cdae.addon as addon
@@ -303,3 +307,105 @@ class ShaderNodesTest(unittest.TestCase):
         not_none(image.colorspace_settings).name = "Non-Color"
         node.update()
         self.assertEqual(node.runtime.messages, [])
+
+
+
+class DetailNormalTest(unittest.TestCase):
+    """Renders the normal that comes out of BeamDetailNormal, on a flat and on a tilted plane."""
+
+    BASE = (-0.4, 0.1)
+    DETAIL = (0.2, 0.3)
+
+
+    def setUp(self):
+        self.scene = bpy.data.scenes.new("detail_normal")
+        self.scene.render.engine = "CYCLES"
+        self.scene.cycles.device = "CPU"
+        self.scene.cycles.samples = 1
+        self.scene.cycles.use_denoising = False
+        self.scene.render.resolution_x = self.scene.render.resolution_y = 4
+        self.scene.render.image_settings.file_format = "OPEN_EXR"
+        self.scene.render.image_settings.color_depth = "32"
+        self.scene.render.image_settings.exr_codec = "ZIP"
+        self.scene.view_settings.view_transform = "Raw"
+
+        mesh = bpy.data.meshes.new("plane")
+        mesh.from_pydata([(-5, -5, 0), (5, -5, 0), (5, 5, 0), (-5, 5, 0)], [], [(0, 1, 2, 3)])
+        for loop, uv in zip(mesh.uv_layers.new().data, ((0, 0), (1, 0), (1, 1), (0, 1))): loop.uv = uv
+        self.plane = bpy.data.objects.new("plane", mesh)
+
+        camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+        camera.location = (0, 0, 10)
+        self.scene.camera = camera
+        for obj in (self.plane, camera): self.scene.collection.objects.link(obj)
+
+        self.bmat = bpy.data.materials.new("detail_normal")
+        self.tree = not_none(self.bmat.node_tree)
+        self.tree.nodes.clear()  # the default output would be rendered instead of ours
+        mesh.materials.append(self.bmat)
+
+
+    def tearDown(self):
+        bpy.data.scenes.remove(self.scene)
+        bpy.data.batch_remove([self.plane.data, self.bmat, *bpy.data.objects, *bpy.data.cameras, *bpy.data.node_groups, *bpy.data.images])
+
+
+    def normal_map(self, slope: tuple[float, float]):
+        """One coloured normal map, tilted by slope."""
+        length = math.hypot(*slope, 1)
+        node = self.tree.nodes.new("ShaderNodeNormalMap")
+        x, y, z = (c / length * 0.5 + 0.5 for c in (*slope, 1))
+        cast(bpy.types.NodeSocketColor, node.inputs["Color"]).default_value = (x, y, z, 1)
+        return node.outputs["Normal"]
+
+
+    def render(self, normal: bpy.types.NodeSocket) -> Vector:
+        links, nodes = self.tree.links, self.tree.nodes
+        # 0.25 n + 0.5, emission can't be negative
+        encode = cast(bpy.types.ShaderNodeVectorMath, nodes.new("ShaderNodeVectorMath"))
+        encode.operation = "MULTIPLY_ADD"
+        cast(bpy.types.NodeSocketVector, encode.inputs[1]).default_value = (0.25, 0.25, 0.25)
+        cast(bpy.types.NodeSocketVector, encode.inputs[2]).default_value = (0.5, 0.5, 0.5)
+        emission, output = nodes.new("ShaderNodeEmission"), nodes.new("ShaderNodeOutputMaterial")
+        links.new(normal, encode.inputs[0])
+        links.new(encode.outputs[0], emission.inputs[0])
+        links.new(emission.outputs[0], output.inputs[0])
+
+        with tempfile.TemporaryDirectory() as folder:
+            self.scene.render.filepath = os.path.join(folder, "normal.exr")
+            bpy.ops.render.render(write_still=True, scene=self.scene.name)
+            image = bpy.data.images.load(self.scene.render.filepath)
+            pixel = list(image.pixels)[:3] # pyright: ignore
+            bpy.data.images.remove(image)
+        nodes.clear()
+        return Vector([(c - 0.5) * 4 for c in pixel])
+
+
+    def mixed(self, base: tuple[float, float] | None, detail: tuple[float, float] | None):
+        node = self.tree.nodes.new(BeamDetailNormal.bl_idname)
+        if base is not None: self.tree.links.new(self.normal_map(base), node.inputs["Base"])
+        if detail is not None: self.tree.links.new(self.normal_map(detail), node.inputs["Detail"])
+        return self.render(node.outputs["Normal"])
+
+
+    def assertNormal(self, actual: Vector, expected: Vector):
+        self.assertLess((actual - expected).length, 1e-3, f"{actual} is not {expected}")
+
+
+    def test_detail_adds_to_base(self):
+        for angle in (0, 40):
+            self.plane.rotation_euler = (math.radians(angle), 0, 0)
+            surface = self.render(self.normal_map((0, 0)))
+            base = self.render(self.normal_map(self.BASE))
+            detail = self.render(self.normal_map(self.DETAIL))
+
+            cases = {
+                "nothing": (None, None, surface),
+                "base": (self.BASE, None, base),
+                "base, flat detail": (self.BASE, (0, 0), base),
+                "detail": (None, self.DETAIL, detail),
+                "flat base, detail": ((0, 0), self.DETAIL, detail),
+                "both": (self.BASE, self.DETAIL, base + detail - surface),
+            }
+            for name, (base_slope, detail_slope, expected) in cases.items():
+                with self.subTest(name, angle=angle): self.assertNormal(self.mixed(base_slope, detail_slope), expected)

@@ -903,7 +903,7 @@ class BeamDetailNormal(BaseShaderNode):
         base = ngb.nc.node(BeamNormalOrDefault, ngb.input(_NORMAL_MIX, "Base"))
         detail = ngb.nc.node(BeamNormalOrDefault, ngb.input(_NORMAL_MIX, "Detail"))
         neutral = ngb.nc.node(bpy.types.ShaderNodeNormalMap)
-        (base + (neutral - detail)) >> ngb.output(_NORMAL_MIX, "Normal")
+        (base + (detail - neutral)) >> ngb.output(_NORMAL_MIX, "Normal")
 
 
 
